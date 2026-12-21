@@ -29,6 +29,50 @@ jobs:
       - name: Create Android project
         run: flutter create --platforms=android --project-name as_star .
 
+      - name: Configure Firebase Android plugin
+        shell: bash
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import re
+
+          settings = next((p for p in [
+              Path("android/settings.gradle.kts"),
+              Path("android/settings.gradle")
+          ] if p.exists()), None)
+
+          app = next((p for p in [
+              Path("android/app/build.gradle.kts"),
+              Path("android/app/build.gradle")
+          ] if p.exists()), None)
+
+          if settings is None or app is None:
+              raise SystemExit("Android Gradle files not found")
+
+          for path in (settings, app):
+              content = path.read_text()
+              if "com.google.gms.google-services" in content:
+                  continue
+
+              match = re.search(r"plugins\s*\{", content)
+              if not match:
+                  raise SystemExit(f"Plugins block missing in {path}")
+
+              if path.suffix == ".kts":
+                  plugin = (
+                      '\n    id("com.google.gms.google-services")'
+                      + (' version "4.4.4" apply false' if path == settings else '')
+                  )
+              else:
+                  plugin = (
+                      "\n    id 'com.google.gms.google-services'"
+                      + (" version '4.4.4' apply false" if path == settings else "")
+                  )
+
+              content = content[:match.end()] + plugin + content[match.end():]
+              path.write_text(content)
+          PY
+
       - name: Get packages
         run: flutter pub get
 
@@ -40,4 +84,3 @@ jobs:
         with:
           name: A-S-Star-APK
           path: build/app/outputs/flutter-apk/app-release.apk
-
